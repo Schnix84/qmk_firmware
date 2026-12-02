@@ -230,20 +230,22 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][2] = {
 };
 #endif // ENCODER_MAP_ENABLE
 
+// Tap a single key with an explicit hold time so the host registers it.
+static void tap_with_hold(uint16_t kc, uint16_t hold_ms) {
+    register_code(kc);
+    wait_ms(hold_ms);
+    unregister_code(kc);
+}
+
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     if (record->event.key.row == 0 && record->event.key.col == 14) {
         if (get_highest_layer(default_layer_state) == MAC_BASE) {
             if (record->event.pressed) {
-                // Reliable external-keyboard path:
-                // macOS can bind Dictation to a custom shortcut, and we send it
-                // directly from the dedicated mic key in Mac mode.
-                register_code(KC_LCTL);
-                register_code(KC_LALT);
-                register_code(KC_LGUI);
-                tap_code(KC_D);
-                unregister_code(KC_LGUI);
-                unregister_code(KC_LALT);
-                unregister_code(KC_LCTL);
+                // macOS Dictation shortcut "Press Control twice":
+                // double-tap Left Control with a short gap between taps.
+                tap_with_hold(KC_LCTL, 20);
+                wait_ms(60);
+                tap_with_hold(KC_LCTL, 20);
             }
             return false;
         }
