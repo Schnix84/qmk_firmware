@@ -230,27 +230,19 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][2] = {
 };
 #endif // ENCODER_MAP_ENABLE
 
-// Timing for the macOS "Press Control twice" dictation shortcut.
-#define MAC_DICTATION_HOLD_MS 50
-#define MAC_DICTATION_GAP_MS 120
-
-// Tap a single key with an explicit hold time so the host registers it.
-static void tap_with_hold(uint16_t kc, uint16_t hold_ms) {
-    register_code(kc);
-    wait_ms(hold_ms);
-    unregister_code(kc);
-}
+// macOS Dictation shortcut, set in System Settings -> Keyboard -> Dictation
+// -> Shortcut -> "Customize...": Ctrl+Opt+Cmd+D.
+#define KC_MAC_DICTATION LCTL(LALT(LGUI(KC_D)))
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     if (record->event.key.row == 0 && record->event.key.col == 14) {
         if (get_highest_layer(default_layer_state) == MAC_BASE) {
             if (record->event.pressed) {
-                // macOS Dictation shortcut "Press Control twice":
-                // double-tap Left Control with human-like timing; very short
-                // taps (20 ms hold / 60 ms gap) were not recognized by macOS.
-                tap_with_hold(KC_LCTL, MAC_DICTATION_HOLD_MS);
-                wait_ms(MAC_DICTATION_GAP_MS);
-                tap_with_hold(KC_LCTL, MAC_DICTATION_HOLD_MS);
+                // Tap the chord once per press (never held), so macOS key
+                // repeat cannot toggle dictation on and off repeatedly.
+                register_code16(KC_MAC_DICTATION);
+                wait_ms(30);
+                unregister_code16(KC_MAC_DICTATION);
             }
             return false;
         }
