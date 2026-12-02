@@ -206,6 +206,8 @@ def _flash_uf2(file):
 
 
 def flasher(mcu, file):
+    # Newer milc versions shlex.quote() every argument, which rejects Path objects
+    file = str(file)
     bl, details = _find_bootloader()
     # Add a small sleep to avoid race conditions
     time.sleep(1)
