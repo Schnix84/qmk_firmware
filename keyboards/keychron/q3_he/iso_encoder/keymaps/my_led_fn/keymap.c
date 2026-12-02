@@ -1,4 +1,4 @@
- /* Copyright 2024 @ Keychron (https://www.keychron.com)
+/* Copyright 2024 @ Keychron (https://www.keychron.com)
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -248,9 +248,15 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             return false;
         }
         if (get_highest_layer(default_layer_state) == WIN_BASE) {
+            // Speech-to-text (Handy): Ctrl+Space.
+            // Held for as long as the mic key is held, so it works both in
+            // toggle mode (short press) and push-to-talk mode (hold).
             if (record->event.pressed) {
-                // Windows mic mute: emit Win+Alt+K
-                tap_code16(LGUI(LALT(KC_K)));
+                register_code(KC_LCTL);
+                register_code(KC_SPC);
+            } else {
+                unregister_code(KC_SPC);
+                unregister_code(KC_LCTL);
             }
             return false;
         }
