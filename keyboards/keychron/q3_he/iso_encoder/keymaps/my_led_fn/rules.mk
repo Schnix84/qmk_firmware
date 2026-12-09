@@ -10,3 +10,5 @@ ENCODER_MAP_ENABLE = yes
 
 # Smaller firmware via GCC Link-Time Optimization (LTO)
 LTO_ENABLE = yes
+# Herdr agent mode (number row status + Fn+digit jump)
+SRC += herdr_keys.c

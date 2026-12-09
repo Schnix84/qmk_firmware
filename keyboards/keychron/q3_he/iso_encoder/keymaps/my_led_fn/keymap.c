@@ -16,6 +16,7 @@
 
 #include QMK_KEYBOARD_H
 #include "keychron_common.h"
+#include "herdr_keys.h"
 
 // Parentheses (same on both OS)
 #define KC_PAR_L S(KC_8) // (
@@ -108,6 +109,8 @@ void keyboard_post_init_user(void) {
             }
         }
     }
+
+    herdr_keys_init();
 }
 
 // Helper: restore a key's base color for known static modes
@@ -176,6 +179,9 @@ bool rgb_matrix_indicators_user(void) {
         }
     }
 
+    // Herdr agent slots on the number row (no-op while the helper is not running)
+    herdr_keys_indicators(mode, fn_active);
+
     return true;
 }
 
@@ -234,7 +240,23 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][2] = {
 // -> Shortcut -> "Customize...": Ctrl+Opt+Cmd+D.
 #define KC_MAC_DICTATION LCTL(LALT(LGUI(KC_D)))
 
+void housekeeping_task_user(void) {
+    herdr_keys_task();
+}
+
+// Raw HID: our own VIA custom-value channel, everything else stays unhandled.
+void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
+    if (!herdr_keys_via_command(data, length)) {
+        data[0] = id_unhandled;
+    }
+}
+
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+    // Herdr agent mode: Fn+1..0 jumps to the agent shown on that key.
+    if (!herdr_keys_process_record(record, layer_state_is(MAC_FN) || layer_state_is(WIN_FN))) {
+        return false;
+    }
+
     if (record->event.key.row == 0 && record->event.key.col == 14) {
         if (get_highest_layer(default_layer_state) == MAC_BASE) {
             if (record->event.pressed) {
