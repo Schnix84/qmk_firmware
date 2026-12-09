@@ -1,5 +1,6 @@
 """herdr_keys: Herdr agent status on the Keychron Q3 HE number row.
 
+    python -m herdr_keys run [--no-window]
     python -m herdr_keys demo static|cycle|shift [--dry-run] [--activate-terminal]
     python -m herdr_keys off
     python -m herdr_keys devices
@@ -18,6 +19,7 @@ from pathlib import Path
 
 from .demo import SCENARIOS
 from .device import DryRunDevice, HidDevice, find_raw_hid
+from .herdr import HerdrError, HerdrSource, focus_agent
 from .protocol import encode_off
 from .runner import Runner
 from .slots import Agent
@@ -43,6 +45,37 @@ def make_demo_focus(activate_terminal: bool):
             log("  Terminal.app nach vorn geholt")
 
     return focus
+
+
+def make_herdr_focus(window: bool):
+    def focus(agent: Agent) -> None:
+        try:
+            focus_agent(agent, None)
+        except HerdrError as exc:
+            log(f"  kein Sprung: {exc}")
+            return
+        log("  Pane in Herdr fokussiert")
+        if not window:
+            return
+        if sys.platform != "darwin":
+            log("  Fenster nach vorn holen ist bisher nur für macOS umgesetzt")
+            return
+        from .window_macos import WindowError, activate_herdr_terminal
+
+        try:
+            tty = activate_herdr_terminal()
+            log(f"  Fenster mit Herdr ({tty}) nach vorn geholt")
+        except (WindowError, OSError, subprocess.SubprocessError) as exc:
+            log(f"  Fenster nicht nach vorn geholt: {exc}")
+
+    return focus
+
+
+def cmd_run(args) -> int:
+    runner = Runner(HidDevice(), HerdrSource(), make_herdr_focus(not args.no_window), log)
+    log("Herdr-Agentenmodus läuft, beenden mit Ctrl+C")
+    runner.run()
+    return 0
 
 
 def cmd_demo(args) -> int:
@@ -87,6 +120,10 @@ def cmd_selftest(_args) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="herdr_keys", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
+
+    run = sub.add_parser("run", help="Herdr-Agenten auf der Tastatur anzeigen")
+    run.add_argument("--no-window", action="store_true", help="nur die Pane fokussieren, kein Fenster nach vorn holen")
+    run.set_defaults(func=cmd_run)
 
     demo = sub.add_parser("demo", help="Testdaten statt Herdr anzeigen")
     demo.add_argument("scenario", choices=sorted(SCENARIOS))

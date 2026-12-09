@@ -53,18 +53,24 @@ class Runner:
         self._note: str | None = None
         self._reject: Reject | None | str = "unset"
         self._missing_logged = False
+        self._off_pending = False
         self._start = clock()
 
     # -- data source -------------------------------------------------------
 
     def poll_source(self, now: float) -> None:
         frame = self.source.poll(now - self._start)
-        self.table.update(frame.agents)
-        if not frame.hold or self.published is None:
-            self.published = (self.table.seq, self.table.states())
         if frame.note and frame.note != self._note:
             self.log(frame.note)
         self._note = frame.note
+        if frame.agents is None:
+            if self.published is not None:
+                self.published = None
+                self._off_pending = True
+            return
+        self.table.update(frame.agents)
+        if not frame.hold or self.published is None:
+            self.published = (self.table.seq, self.table.states())
 
     # -- keyboard ------------------------------------------------------------
 
@@ -93,6 +99,11 @@ class Runner:
         self._reject = "unset"
 
     def send_status(self, now: float) -> None:
+        if self._off_pending:
+            self.device.write(encode_off())
+            self._off_pending = False
+            self._sent = None
+            self._reject = "unset"
         if self.published is None:
             return
         due = now - self._last_send >= HEARTBEAT_S

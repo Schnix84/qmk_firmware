@@ -10,7 +10,7 @@ from .slots import Agent
 
 @dataclass
 class Frame:
-    agents: list[Agent]
+    agents: list[Agent] | None  # None: source unavailable, keyboard goes back to normal
     hold: bool = False  # keep showing the previously published mapping
     note: str | None = None
 
