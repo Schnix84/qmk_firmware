@@ -1,6 +1,6 @@
 # Cheat Sheet: Q3 HE · Herdr · Ghostty
 
-## Tastatur: Agentenmodus (Kabel, Mac)
+## Tastatur: Agentenmodus (Kabel, Mac und Windows)
 
 | Taste | Wirkung |
 |---|---|
@@ -27,7 +27,7 @@
 Slots folgen Herdrs Reihenfolge Workspace → Tab → Pane, nur Panes mit Agent zählen.
 Grün endet, sobald du die Pane fokussierst (Klick, Ctrl+B H/J/K/L oder Fn+Ziffer).
 
-## Tastatur: Fn-Ebene (Mac)
+## Tastatur: Fn-Ebene
 
 | Taste | Wirkung |
 |---|---|
@@ -35,7 +35,7 @@ Grün endet, sobald du die Pane fokussierst (Klick, Ctrl+B H/J/K/L oder Fn+Ziffe
 | Fn+Q / Fn+A | Lichteffekt vor / zurück |
 | Fn+W / Fn+S · Fn+Knopf drehen | Helligkeit + / − |
 | Fn+E / D · Fn+R / F · Fn+T / G | Farbton · Sättigung · Tempo + / − |
-| Fn+F1 … F12 | F-Tasten (ohne Fn: Medientasten) |
+| Fn+F1 … F12 | Mac: F-Tasten · Windows: Medien |
 | Fn+ß / Fn+´ | ( ) |
 | Fn+Ü / Fn++ | { } |
 | Fn+Ä / Fn+# | [ ] |
@@ -70,7 +70,7 @@ Grün endet, sobald du die Pane fokussierst (Klick, Ctrl+B H/J/K/L oder Fn+Ziffe
 | `herdr agent list` | Agenten mit Status (JSON) |
 | `herdr server stop` | alles beenden; Layout und Claude-Sessions kommen beim nächsten `herdr` zurück, laufende Arbeit nicht |
 | `herdr integration status` | Agenten-Integrationen |
-| `brew upgrade herdr` | Update |
+| `brew upgrade herdr` · `herdr update` | Update (Mac · Windows) |
 
 ## lazygit: geänderte Dateien (Ctrl+B, Alt+G)
 
@@ -101,7 +101,7 @@ Grün endet, sobald du die Pane fokussierst (Klick, Ctrl+B H/J/K/L oder Fn+Ziffe
 
 Für Agenten Herdr-Panes statt Ghostty-Splits nutzen: nur Herdr-Panes erscheinen auf der Tastatur.
 
-## Helper (im Ordner `tools/herdr_keys`, Präfix `.venv/bin/python -m herdr_keys`)
+## Helper (im Ordner `tools/herdr_keys`, Präfix `.venv/bin/python -m herdr_keys`, Windows `.venv\Scripts\python …`)
 
 | Befehl | Wirkung |
 |---|---|
@@ -113,7 +113,7 @@ Für Agenten Herdr-Panes statt Ghostty-Splits nutzen: nur Herdr-Panes erscheinen
 | `demo static` · `cycle` · `shift` · `working` | Testanzeige ohne Herdr (vorher `autostart uninstall`) |
 | `tail -f ~/Library/Logs/herdr_keys.log` | Log mitlesen |
 
-Schalterzustand: `~/.config/herdr_keys/state.json`.
+Windows-Log: `%LOCALAPPDATA%\herdr_keys\herdr_keys.log`. Schalterzustand: `~/.config/herdr_keys/state.json`.
 
 ## Bauen und flashen (im Repo-Ordner)
 
@@ -125,3 +125,4 @@ dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D .build/keychron_q3_he_iso_enco
 ```
 
 Esc beim Einstecken setzt das EEPROM zurück (RGB-Modus, HE-Einstellungen). Der Helper verbindet sich nach dem Flash von selbst neu.
+Windows: Befehle siehe README, `dfu-util` braucht den WinUSB-Treiber (Zadig).
