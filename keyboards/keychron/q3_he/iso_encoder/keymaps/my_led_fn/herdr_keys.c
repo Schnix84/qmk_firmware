@@ -360,7 +360,7 @@ static bool hk_state_color(uint8_t state, uint32_t now, uint32_t in_state, bool 
 static bool hk_base_color(uint8_t mode, RGB *out) {
     switch (mode) {
         case RGB_MATRIX_CUSTOM_ALL_WHITE:
-            *out = (RGB){.r = 255, .g = 255, .b = 255};
+            *out = (RGB){.r = rgb_matrix_config.hsv.v, .g = rgb_matrix_config.hsv.v, .b = rgb_matrix_config.hsv.v};
             return true;
         case RGB_MATRIX_CUSTOM_ALL_BLACK:
             *out = (RGB){.r = 0, .g = 0, .b = 0};

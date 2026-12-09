@@ -40,8 +40,6 @@
 #define KC_LHOME LGUI(KC_LEFT) // Cmd+Left (go to line start)
 #define KC_LEND LGUI(KC_RIGHT) // Cmd+Right (go to line end)
 
-enum custom_keycodes { KC_MMUTE = SAFE_RANGE };
-
 enum layers {
     MAC_BASE,
     MAC_FN,
@@ -113,22 +111,6 @@ void keyboard_post_init_user(void) {
     herdr_keys_init();
 }
 
-// Helper: restore a key's base color for known static modes
-static inline void set_base_color(uint8_t led_idx, uint8_t mode) {
-    if (led_idx == NO_LED) return;
-    switch (mode) {
-        case RGB_MATRIX_CUSTOM_ALL_BLACK:
-            rgb_matrix_set_color(led_idx, 0, 0, 0);
-            break;
-        case RGB_MATRIX_CUSTOM_ALL_WHITE:
-            rgb_matrix_set_color(led_idx, 255, 255, 255);
-            break;
-        default:
-            // Dynamic effects: don't restore here; they'll repaint next frame
-            break;
-    }
-}
-
 // Helper: overlay color depending on current mode
 static inline void get_overlay_color(uint8_t mode, uint8_t *r, uint8_t *g, uint8_t *b) {
     if (mode == RGB_MATRIX_CUSTOM_ALL_WHITE) {
@@ -159,24 +141,13 @@ bool rgb_matrix_indicators_user(void) {
 
     for (size_t i = 0; i < ARRAY_SIZE(fn_keys); i++) {
         const uint8_t idx = fn_keys[i];
-        if (idx == NO_LED) continue;
-
-        if (fn_active) {
-            rgb_matrix_set_color(idx, or_, og, ob);
-        } else {
-            set_base_color(idx, mode); // Only restores for known static modes
-        }
+        if (fn_active && idx != NO_LED) rgb_matrix_set_color(idx, or_, og, ob);
     }
 
     // Caps Lock indicator
-    if (led_idx_CAPS != NO_LED) {
-        if (host_leds.caps_lock) {
-            // Caps ON → overlay color (red in ALL_WHITE, white otherwise)
-            rgb_matrix_set_color(led_idx_CAPS, or_, og, ob);
-        } else {
-            // Caps OFF → restore base color for static modes
-            set_base_color(led_idx_CAPS, mode);
-        }
+    // (the effect repaints every frame, so nothing to restore when off)
+    if (host_leds.caps_lock && led_idx_CAPS != NO_LED) {
+        rgb_matrix_set_color(led_idx_CAPS, or_, og, ob);
     }
 
     // Herdr agent slots on the number row (no-op while the helper is not running)
@@ -210,7 +181,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         _______,  _______,  _______,                                _______,                                _______,  _______,  _______,  _______,   _______,  _______,  _______),
 
     [WIN_BASE] = LAYOUT_iso_88( 
-        KC_ESC,   KC_F1,    KC_F2,    KC_F3,    KC_F4,    KC_F5,    KC_F6,    KC_F7,    KC_F8,    KC_F9,    KC_F10,   KC_F11,   KC_F12,   KC_MUTE,   KC_PSCR,  KC_MMUTE, RGB_MOD,
+        KC_ESC,   KC_F1,    KC_F2,    KC_F3,    KC_F4,    KC_F5,    KC_F6,    KC_F7,    KC_F8,    KC_F9,    KC_F10,   KC_F11,   KC_F12,   KC_MUTE,   KC_PSCR,  KC_NO,    RGB_MOD,
         KC_GRV,   KC_1,     KC_2,     KC_3,     KC_4,     KC_5,     KC_6,     KC_7,     KC_8,     KC_9,     KC_0,     KC_MINS,  KC_EQL,   KC_BSPC,   KC_INS,   KC_HOME,  KC_PGUP,
         KC_TAB,   KC_Q,     KC_W,     KC_E,     KC_R,     KC_T,     KC_Y,     KC_U,     KC_I,     KC_O,     KC_P,     KC_LBRC,  KC_RBRC,             KC_DEL,   KC_END,   KC_PGDN,
         KC_CAPS,  KC_A,     KC_S,     KC_D,     KC_F,     KC_G,     KC_H,     KC_J,     KC_K,     KC_L,     KC_SCLN,  KC_QUOT,  KC_NUHS,  KC_ENT,
@@ -294,15 +265,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             }
             return false;
         }
-    }
-
-    switch (keycode) {
-        case KC_MMUTE:
-            if (record->event.pressed) {
-                // Mic mute: emit Win+Alt+K
-                tap_code16(LGUI(LALT(KC_K)));
-            }
-            return false;
     }
 
     /* Keychron common handling */
