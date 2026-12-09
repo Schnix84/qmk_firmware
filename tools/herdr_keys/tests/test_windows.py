@@ -4,6 +4,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
 
@@ -243,6 +244,84 @@ class ActivateTest(unittest.TestCase):
             act.request()
             time.sleep(0.1)
         self.assertEqual(logs, ["  Fenster nicht nach vorn geholt: kaputt"])
+
+
+class AutostartTest(unittest.TestCase):
+    NS = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
+
+    def xml(self):
+        from herdr_keys import autostart_windows as aw
+
+        text = aw.task_xml(r"PC\me & co", r"D:\q\.venv\Scripts\pythonw.exe", Path(r"D:\q\tools\herdr_keys"), Path(r"C:\L\herdr_keys.log"))
+        return ET.fromstring(text.split("?>", 1)[1])  # ElementTree refuses the UTF-16 declaration on a str
+
+    def test_task_definition(self):
+        root = self.xml()
+        get = lambda path: root.find(path, self.NS).text  # noqa: E731
+        self.assertEqual(get("t:Triggers/t:LogonTrigger/t:UserId"), r"PC\me & co")
+        self.assertEqual(get("t:Triggers/t:LogonTrigger/t:Repetition/t:Interval"), "PT1M")
+        self.assertEqual(get("t:Settings/t:MultipleInstancesPolicy"), "IgnoreNew")
+        self.assertEqual(get("t:Settings/t:ExecutionTimeLimit"), "PT0S")
+        self.assertEqual(get("t:Settings/t:DisallowStartIfOnBatteries"), "false")
+        self.assertEqual(get("t:Actions/t:Exec/t:Command"), r"D:\q\.venv\Scripts\pythonw.exe")
+        self.assertEqual(get("t:Actions/t:Exec/t:Arguments"), r'-u -m herdr_keys run --log "C:\L\herdr_keys.log"')
+        self.assertEqual(get("t:Actions/t:Exec/t:WorkingDirectory"), r"D:\q\tools\herdr_keys")
+
+    def test_pythonw_next_to_python(self):
+        from herdr_keys import autostart_windows as aw
+
+        with tempfile.TemporaryDirectory() as tmp:
+            python = Path(tmp) / "python.exe"
+            self.assertEqual(aw.pythonw(str(python)), str(python), "no pythonw: keep python")
+            (Path(tmp) / "pythonw.exe").touch()
+            self.assertEqual(aw.pythonw(str(python)), str(Path(tmp) / "pythonw.exe"))
+
+    def test_user(self):
+        from herdr_keys import autostart_windows as aw
+
+        self.assertEqual(aw.current_user({"USERDOMAIN": "PC", "USERNAME": "me"}), r"PC\me")
+        self.assertEqual(aw.current_user({"USERNAME": "me"}), "me")
+
+    def test_install_creates_and_starts(self):
+        from herdr_keys import autostart_windows as aw
+
+        calls, xml_files = [], []
+
+        def run(*args):
+            calls.append(args[1:3])
+            if "/XML" in args:
+                xml_files.append(Path(args[args.index("/XML") + 1]).read_bytes())
+            return subprocess.CompletedProcess(args, 1 if args[1] == "/Query" else 0, "", "")
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(aw, "_run", run), mock.patch.object(
+            aw, "LOG", Path(tmp) / "logs" / "herdr_keys.log"
+        ):
+            self.assertEqual(aw.install(lambda m: None), 0)
+            self.assertTrue((Path(tmp) / "logs").is_dir())
+        self.assertEqual([c[0] for c in calls], ["/Query", "/Create", "/Run"])
+        self.assertTrue(xml_files[0].startswith(b"\xff\xfe"), "UTF-16 with BOM")
+
+    def test_helper_pids(self):
+        from herdr_keys import autostart_windows as aw
+
+        run = r'pythonw.exe -u -m herdr_keys run --log "x"'
+        procs = {10: (1, "pythonw.exe"), 11: (1, "python.exe"), 12: (1, "pythonw.exe"), 13: (10, "pythonw.exe")}
+        cmd = {10: run, 11: "python.exe -m herdr_keys selftest", 12: None, 13: run}
+        self.assertEqual(aw.helper_pids(procs, cmd.get), [13], "venv launcher 10 hides behind its child")
+
+
+class LogFileTest(unittest.TestCase):
+    def test_rotates_once(self):
+        from herdr_keys.__main__ import open_log
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sub" / "h.log"
+            with open_log(path, max_bytes=10) as fh:
+                fh.write("ä" * 20 + "\n")
+            with open_log(path, max_bytes=10) as fh:
+                fh.write("neu\n")
+            self.assertEqual(path.read_text(encoding="utf-8"), "neu\n")
+            self.assertTrue(path.with_name("h.log.1").exists())
 
 
 if __name__ == "__main__":

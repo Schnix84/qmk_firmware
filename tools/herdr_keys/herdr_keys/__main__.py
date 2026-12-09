@@ -1,7 +1,7 @@
 """herdr_keys: Herdr agent status on the Keychron Q3 HE number row.
 
-    python -m herdr_keys run [--no-window]
-    python -m herdr_keys autostart install|uninstall|status   (macOS LaunchAgent)
+    python -m herdr_keys run [--no-window] [--log FILE]
+    python -m herdr_keys autostart install|uninstall|status   (macOS LaunchAgent, Windows Aufgabenplanung)
     python -m herdr_keys demo static|cycle|shift [--dry-run] [--activate-terminal]
     python -m herdr_keys off
     python -m herdr_keys devices
@@ -26,8 +26,22 @@ from .runner import Runner
 from .slots import Agent
 
 
+LOG_MAX_BYTES = 1_000_000
+
+
 def log(msg: str) -> None:
     print(time.strftime("%H:%M:%S"), msg, flush=True)
+
+
+def open_log(path: Path, max_bytes: int = LOG_MAX_BYTES):
+    """Append to `path`; a file over max_bytes moves to `<name>.1` first (one generation)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if path.stat().st_size > max_bytes:
+            path.replace(path.with_name(path.name + ".1"))
+    except OSError:
+        pass
+    return path.open("a", encoding="utf-8", errors="replace", buffering=1)
 
 
 def make_demo_focus(activate_terminal: bool):
@@ -87,6 +101,10 @@ def make_herdr_focus(window: bool):
 def cmd_run(args) -> int:
     from .settings import FileSwitch
 
+    if args.log:
+        # Autostart on Windows: pythonw has no console, so everything goes to the file.
+        sys.stdout = sys.stderr = open_log(Path(args.log))
+
     switch = FileSwitch()
     runner = Runner(HidDevice(), HerdrSource(), make_herdr_focus(not args.no_window), log, switch=switch)
     log("Helper läuft, Agentenmodus " + ("an" if switch.enabled else "aus") + " (Fn+^ schaltet um)")
@@ -104,7 +122,10 @@ def cmd_demo(args) -> int:
 
 
 def cmd_autostart(args) -> int:
-    from . import autostart
+    if sys.platform == "win32":
+        from . import autostart_windows as autostart
+    else:
+        from . import autostart
 
     return {"install": autostart.install, "uninstall": autostart.uninstall, "status": autostart.status}[args.action](log)
 
@@ -145,9 +166,10 @@ def main(argv: list[str] | None = None) -> int:
 
     run = sub.add_parser("run", help="Herdr-Agenten auf der Tastatur anzeigen")
     run.add_argument("--no-window", action="store_true", help="nur die Pane fokussieren, kein Fenster nach vorn holen")
+    run.add_argument("--log", metavar="FILE", help="Ausgabe an FILE anhängen (rotiert ab 1 MB)")
     run.set_defaults(func=cmd_run)
 
-    auto = sub.add_parser("autostart", help="Helper beim Login starten (macOS LaunchAgent)")
+    auto = sub.add_parser("autostart", help="Helper beim Login starten (macOS LaunchAgent, Windows Aufgabenplanung)")
     auto.add_argument("action", choices=["install", "uninstall", "status"])
     auto.set_defaults(func=cmd_autostart)
 

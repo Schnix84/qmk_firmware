@@ -1,4 +1,4 @@
-"""macOS LaunchAgent: run the helper at login and restart it if it exits."""
+"""macOS LaunchAgent: run the helper at login and restart it if it exits (Windows: autostart_windows)."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def _launchctl(*args: str) -> subprocess.CompletedProcess:
 
 def install(log) -> int:
     if sys.platform != "darwin":
-        log("Autostart gibt es bisher nur für macOS")
+        log("Autostart gibt es nur für macOS und Windows")
         return 1
     if PLIST.exists():
         _launchctl("bootout", _domain(), str(PLIST))
