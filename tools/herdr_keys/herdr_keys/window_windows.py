@@ -96,7 +96,8 @@ def console_root_window(pid: int) -> int | None:
     return root or console or None
 
 
-def find_window(pid: int, procs, windows: list[winapi.Window], console_root=console_root_window, info=None) -> int | None:
+def find_window(pid: int, procs, windows: list[winapi.Window], console_root=None, info=None) -> int | None:
+    console_root = console_root or console_root_window
     info = info or winapi.window_info
     root = console_root(pid)
     if root:
