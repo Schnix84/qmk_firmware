@@ -59,7 +59,11 @@ void herdr_keys_task(void);
 bool herdr_keys_is_active(void);
 
 // Returns false when the key event was consumed (Fn+digit while active).
-bool herdr_keys_process_record(keyrecord_t *record, bool fn_active);
+bool herdr_keys_process_record(uint16_t keycode, keyrecord_t *record, bool fn_active);
+
+// Call before VIA touches the RGB matrix settings, so a temporary RGB-on state
+// (used to show the slots while RGB is switched off) is never saved.
+void herdr_keys_rgb_external_change(void);
 
 // Draws the slot colours; call at the end of rgb_matrix_indicators_user().
 void herdr_keys_indicators(uint8_t mode, bool fn_active);

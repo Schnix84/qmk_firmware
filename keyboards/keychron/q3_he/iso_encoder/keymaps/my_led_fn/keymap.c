@@ -244,6 +244,19 @@ void housekeeping_task_user(void) {
     herdr_keys_task();
 }
 
+void via_custom_value_command_kb(uint8_t *data, uint8_t length);
+
+// VIA custom values: RGB matrix (the only core module enabled here) first gets
+// the user's real RGB state back, then the default handler runs.
+void via_custom_value_command(uint8_t *data, uint8_t length) {
+    if (data[1] == id_qmk_rgb_matrix_channel) {
+        herdr_keys_rgb_external_change();
+        via_qmk_rgb_matrix_command(data, length);
+        return;
+    }
+    via_custom_value_command_kb(data, length);
+}
+
 // Raw HID: our own VIA custom-value channel, everything else stays unhandled.
 void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
     if (!herdr_keys_via_command(data, length)) {
@@ -253,7 +266,7 @@ void via_custom_value_command_kb(uint8_t *data, uint8_t length) {
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     // Herdr agent mode: Fn+1..0 jumps to the agent shown on that key.
-    if (!herdr_keys_process_record(record, layer_state_is(MAC_FN) || layer_state_is(WIN_FN))) {
+    if (!herdr_keys_process_record(keycode, record, layer_state_is(MAC_FN) || layer_state_is(WIN_FN))) {
         return false;
     }
 
