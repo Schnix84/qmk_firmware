@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import re
 import subprocess
-import threading
-import time
 from pathlib import Path
+
+from .activator import BackgroundActivator
 
 # Matches the interactive client: `herdr`, `herdr --session x`, `herdr session attach x`.
 _CLIENT = re.compile(r"^(\S*/)?herdr(\s+--session\s+\S+|\s+session\s+attach\s+\S+)?\s*$")
@@ -80,37 +80,12 @@ def herdr_client_ttys() -> list[str]:
     return ttys
 
 
-class WindowActivator:
-    """Brings the Herdr window to the front in a background thread.
-
-    osascript needs ~150 ms; rapid Fn+digit presses collapse into a single
-    activation after a short quiet period, so jumps never queue up.
-    """
+class WindowActivator(BackgroundActivator):
+    """Brings the Herdr window to the front in a background thread (osascript needs ~150 ms)."""
 
     def __init__(self, log, settle_s: float = 0.12) -> None:
-        self._log = log
-        self._settle = settle_s
-        self._cond = threading.Condition()
-        self._pending_at: float | None = None
-        threading.Thread(target=self._run, name="window-activator", daemon=True).start()
-
-    def request(self) -> None:
-        with self._cond:
-            self._pending_at = time.monotonic()
-            self._cond.notify()
-
-    def _run(self) -> None:
-        while True:
-            with self._cond:
-                while self._pending_at is None:
-                    self._cond.wait()
-                while (remaining := self._pending_at + self._settle - time.monotonic()) > 0:
-                    self._cond.wait(remaining)
-                self._pending_at = None
-            try:
-                self._log(f"  nach vorn geholt: {activate_herdr_terminal()}")
-            except (WindowError, OSError, subprocess.SubprocessError) as exc:
-                self._log(f"  Fenster nicht nach vorn geholt: {exc}")
+        # Late lookup, so tests can patch activate_herdr_terminal.
+        super().__init__(log, lambda: activate_herdr_terminal(), settle_s)
 
 
 def activate_herdr_terminal() -> str:

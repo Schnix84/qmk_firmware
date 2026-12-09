@@ -34,8 +34,16 @@ def make_demo_focus(activate_terminal: bool):
     def focus(agent: Agent) -> None:
         log(f"  (Demo) würde Pane {agent.id} in Herdr fokussieren")
         if activate_terminal:
+            if sys.platform == "win32":
+                from .window_windows import WindowError, activate_any_terminal
+
+                try:
+                    log(f"  nach vorn geholt: {activate_any_terminal()}")
+                except (WindowError, OSError) as exc:
+                    log(f"  Fenster nicht nach vorn geholt: {exc}")
+                return
             if sys.platform != "darwin":
-                log("  --activate-terminal ist bisher nur für macOS umgesetzt")
+                log("  --activate-terminal gibt es nur für macOS und Windows")
                 return
             # Non-blocking, so the HID loop never waits for AppleScript.
             subprocess.Popen(
@@ -48,12 +56,18 @@ def make_demo_focus(activate_terminal: bool):
     return focus
 
 
-def make_herdr_focus(window: bool):
-    activator = None
-    if window and sys.platform == "darwin":
+def make_window_activator():
+    if sys.platform == "darwin":
         from .window_macos import WindowActivator
+    elif sys.platform == "win32":
+        from .window_windows import WindowActivator
+    else:
+        return None
+    return WindowActivator(log)
 
-        activator = WindowActivator(log)
+
+def make_herdr_focus(window: bool):
+    activator = make_window_activator() if window else None
 
     def focus(agent: Agent) -> None:
         try:
@@ -65,7 +79,7 @@ def make_herdr_focus(window: bool):
         if activator is not None:
             activator.request()  # background; rapid presses collapse into one
         elif window:
-            log("  Fenster nach vorn holen ist bisher nur für macOS umgesetzt")
+            log("  Fenster nach vorn holen gibt es nur für macOS und Windows")
 
     return focus
 
@@ -140,7 +154,9 @@ def main(argv: list[str] | None = None) -> int:
     demo = sub.add_parser("demo", help="Testdaten statt Herdr anzeigen")
     demo.add_argument("scenario", choices=sorted(SCENARIOS))
     demo.add_argument("--dry-run", action="store_true", help="ohne Tastatur, Pakete nur ausgeben")
-    demo.add_argument("--activate-terminal", action="store_true", help="bei Fn+Ziffer Terminal.app nach vorn holen (macOS)")
+    demo.add_argument(
+        "--activate-terminal", action="store_true", help="bei Fn+Ziffer das Terminal nach vorn holen (Terminal.app / Windows Terminal)"
+    )
     demo.set_defaults(func=cmd_demo)
 
     sub.add_parser("off", help="Agentenmodus sofort beenden").set_defaults(func=cmd_off)
@@ -148,6 +164,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("selftest", help="Protokoll- und Logiktests").set_defaults(func=cmd_selftest)
 
     args = parser.parse_args(argv)
+    if sys.stdout is not None and hasattr(sys.stdout, "reconfigure"):
+        # A redirected Windows console uses the ANSI code page; never crash on a label.
+        sys.stdout.reconfigure(errors="replace")
     # SIGTERM (kill) should also switch the keyboard back before exiting.
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     return args.func(args)

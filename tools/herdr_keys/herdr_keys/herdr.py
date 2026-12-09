@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import json
+import ntpath
+import os
+import re
 import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -20,26 +24,107 @@ _STATES = {
 }
 
 CLI_TIMEOUT_S = 2.0
-SOCKET = Path.home() / ".config" / "herdr" / "herdr.sock"
+PIPE_DIR = "\\\\.\\pipe\\"
+CREATE_NO_WINDOW = 0x08000000  # subprocess.CREATE_NO_WINDOW, which only exists on Windows
 
 
 class HerdrError(Exception):
     pass
 
 
+def socket_path(platform: str = sys.platform, environ=os.environ) -> Path:
+    """Where the Herdr server listens; HERDR_SOCKET_PATH overrides it (as for the CLI)."""
+    if environ.get("HERDR_SOCKET_PATH"):
+        return Path(environ["HERDR_SOCKET_PATH"])
+    if platform == "win32":
+        return Path(environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "herdr" / "herdr.sock"
+    return Path.home() / ".config" / "herdr" / "herdr.sock"
+
+
+def server_running(path: Path | None = None, platform: str = sys.platform, listdir=os.listdir) -> bool:
+    """Cheap check before spawning the CLI.
+
+    Unix: the socket file. Windows: Herdr serves a named pipe whose name is the
+    socket path (pipe "C:/Users/<you>/AppData/Roaming/herdr/herdr.sock"); the file
+    at that path only holds "pid:time" and can outlive a crashed server.
+    """
+    path = path or socket_path(platform)
+    if platform != "win32":
+        return path.exists()
+    want = ntpath.normcase(str(path))
+    try:
+        return any(ntpath.normcase(name) == want for name in listdir(PIPE_DIR))
+    except OSError:
+        return False
+
+
+def server_pid(path: Path | None = None) -> int | None:
+    """Server PID from the Windows marker file ("pid:time")."""
+    try:
+        head = (path or socket_path()).read_text(encoding="ascii", errors="replace").split(":", 1)[0]
+        return int(head)
+    except (OSError, ValueError):
+        return None
+
+
+_image_cache: dict[int, str | None] = {}
+
+
+def herdr_command(platform: str = sys.platform, pid_of=server_pid, image_of=None) -> str:
+    """The `herdr` binary to call.
+
+    Windows: the binary of the running server. The installer puts a versioned
+    release folder on PATH, so a long-running helper would keep an outdated
+    path after `herdr update`; the server's own binary always matches it.
+    """
+    if platform != "win32":
+        return "herdr"
+    pid = pid_of()
+    if pid is None:
+        return "herdr"
+    if pid not in _image_cache:
+        if image_of is None:
+            from .winapi import image_path as image_of
+        try:
+            _image_cache.clear()
+            _image_cache[pid] = image_of(pid)
+        except OSError:
+            _image_cache[pid] = None
+    exe = _image_cache[pid]
+    return exe if exe and ntpath.basename(exe).lower() == "herdr.exe" else "herdr"
+
+
+def spawn_kwargs(platform: str = sys.platform) -> dict:
+    # Without CREATE_NO_WINDOW every poll would flash a console window under pythonw.
+    return {"creationflags": CREATE_NO_WINDOW} if platform == "win32" else {}
+
+
+def _json(text: str | None) -> dict | None:
+    try:
+        data = json.loads(text or "")
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def run_cli(*args: str) -> dict:
     try:
         proc = subprocess.run(
-            ["herdr", *args], capture_output=True, text=True, timeout=CLI_TIMEOUT_S, check=False
+            [herdr_command(), *args],
+            capture_output=True,
+            encoding="utf-8",  # Herdr writes UTF-8; Windows would decode with the ANSI code page
+            errors="replace",
+            timeout=CLI_TIMEOUT_S,
+            check=False,
+            **spawn_kwargs(),
         )
     except FileNotFoundError as exc:
         raise HerdrError("herdr ist nicht installiert oder nicht im PATH") from exc
     except subprocess.TimeoutExpired as exc:
         raise HerdrError(f"herdr {' '.join(args)} antwortet nicht") from exc
-    try:
-        data = json.loads(proc.stdout)
-    except json.JSONDecodeError as exc:
-        raise HerdrError((proc.stderr or proc.stdout).strip() or "keine JSON-Antwort") from exc
+    data = _json(proc.stdout) or _json(proc.stderr)  # errors arrive on stderr
+    if data is None:
+        raise HerdrError((proc.stderr or proc.stdout).strip() or "keine JSON-Antwort")
     if "error" in data:
         err = data["error"]
         raise HerdrError(f"{err.get('code')}: {err.get('message')}")
@@ -59,7 +144,7 @@ def parse_entries(result: dict) -> list[tuple[Agent, bool]]:
         if "pane_id" not in entry:
             continue
         state = _STATES.get(entry.get("agent_status", ""), State.UNKNOWN)
-        cwd = (entry.get("foreground_cwd") or entry.get("cwd") or "").rstrip("/").split("/")[-1]
+        cwd = re.split(r"[\\/]", (entry.get("foreground_cwd") or entry.get("cwd") or "").rstrip("/\\"))[-1]
         label = f"{entry.get('agent', 'agent')} {entry['pane_id']}" + (f" ({cwd})" if cwd else "")
         entries.append((Agent(id=agent_identity(entry), label=label, state=state), bool(entry.get("focused"))))
     return entries
@@ -115,7 +200,7 @@ class HerdrSource:
         if t - self._last_t < self.min_interval:
             return self._frame
         self._last_t = t
-        if not SOCKET.exists():  # no server: skip spawning the CLI at all
+        if not server_running():  # no server: skip spawning the CLI at all
             self._frame = Frame(agents=None, note="Herdr-Server läuft nicht, Tastatur im Normalbetrieb")
             return self._frame
         try:
