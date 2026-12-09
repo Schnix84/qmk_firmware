@@ -56,6 +56,7 @@ Grün endet, sobald du die Pane fokussierst (Klick, Ctrl+B H/J/K/L oder Fn+Ziffe
 | N / P · 1–9 | nächster / vorheriger Tab · Tab direkt |
 | W · Shift+N | Workspaces · neuer Workspace |
 | G | Agenten-Suche (b/w/i/d filtert blocked/working/idle/done) |
+| Alt+G | geänderte Dateien (lazygit, siehe unten) |
 | B | Seitenleiste ein/aus |
 | R | Größe ändern |
 | [ | Kopiermodus |
@@ -70,6 +71,17 @@ Grün endet, sobald du die Pane fokussierst (Klick, Ctrl+B H/J/K/L oder Fn+Ziffe
 | `herdr server stop` | alles beenden; Layout und Claude-Sessions kommen beim nächsten `herdr` zurück, laufende Arbeit nicht |
 | `herdr integration status` | Agenten-Integrationen |
 | `brew upgrade herdr` | Update |
+
+## lazygit: geänderte Dateien (Ctrl+B, Alt+G)
+
+| Taste | Wirkung |
+|---|---|
+| ↑ ↓ | Datei wählen, rechts der Diff |
+| Enter · Esc | Datei zeilenweise ansehen · zurück |
+| Leertaste | Datei stagen / unstagen |
+| c | committen |
+| d | Änderungen der Datei verwerfen (fragt nach) |
+| q | schließen |
 
 ## Ghostty
 
