@@ -99,4 +99,13 @@ class ShiftDemo:
         return Frame(shifted, note="Phase C: neuer Stand, auf der 3 liegt jetzt Agent 4 (idle)")
 
 
-SCENARIOS = {"static": StaticDemo, "cycle": CycleDemo, "shift": ShiftDemo}
+class WorkingDemo:
+    """All ten slots working (colour comparison)."""
+
+    name = "working"
+
+    def poll(self, t: float) -> Frame:
+        return Frame([_agent(i + 1, State.WORKING) for i in range(10)], note="alle 10 Slots working")
+
+
+SCENARIOS = {"static": StaticDemo, "cycle": CycleDemo, "shift": ShiftDemo, "working": WorkingDemo}

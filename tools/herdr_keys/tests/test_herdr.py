@@ -2,7 +2,7 @@ import unittest
 
 from herdr_keys.demo import Frame
 from herdr_keys.herdr import agent_identity, parse_agents
-from herdr_keys.protocol import State, encode_off
+from herdr_keys.protocol import State
 from herdr_keys.window_macos import _CLIENT
 
 from .test_runner import make_runner
@@ -64,26 +64,71 @@ class FlakySource:
         return Frame(parse_agents(REAL_RESULT))
 
 
+def toggle_report():
+    from herdr_keys.protocol import EVENT_MAGIC, PROTOCOL_VERSION, REPORT_SIZE
+
+    r = bytearray(REPORT_SIZE)
+    r[:5] = EVENT_MAGIC + bytes([PROTOCOL_VERSION, 0x02])
+    return bytes(r)
+
+
 class OutageTest(unittest.TestCase):
-    def test_outage_switches_keyboard_off_and_back(self):
+    def test_outage_keeps_heartbeat_without_source(self):
         source = FlakySource()
         runner, dev, clock, _, _ = make_runner(source)
         runner.step()
-        self.assertEqual(dev.sent[-1][2], 0x01)  # status
+        self.assertEqual(dev.sent[-1][17], 0x03)  # enabled + source
+        self.assertEqual(dev.sent[-1][6], State.BLOCKED)
 
         source.available = False
         clock.t = 1.0
         runner.step()
-        self.assertEqual(dev.sent[-1], encode_off())
+        self.assertEqual(dev.sent[-1][17], 0x01, "source flag cleared")
+        self.assertEqual(dev.sent[-1][5:15], bytes(10), "no slot states without Herdr")
         count = len(dev.sent)
         clock.t = 2.0
         runner.step()
-        self.assertEqual(len(dev.sent), count, "no heartbeat while Herdr is gone")
+        self.assertGreater(len(dev.sent), count, "heartbeat continues, so Fn+^ keeps working")
 
         source.available = True
         clock.t = 3.0
         runner.step()
-        self.assertEqual(dev.sent[-1][2], 0x01)
+        self.assertEqual(dev.sent[-1][17], 0x03)
+
+
+class SwitchTest(unittest.TestCase):
+    def test_toggle_answers_at_once_and_blocks_jumps(self):
+        runner, dev, clock, focused, logs = make_runner(FlakySource())
+        runner.step()
+        count = len(dev.sent)
+        dev.incoming.append(toggle_report())
+        clock.t = 0.1  # before the next heartbeat would be due
+        runner.step()
+        self.assertGreater(len(dev.sent), count, "status sent right after the toggle")
+        self.assertEqual(dev.sent[-1][17], 0x02, "switched off, source still ok")
+        self.assertEqual(dev.sent[-1][5:15], bytes(10))
+
+        from .test_runner import jump
+
+        dev.incoming.append(jump(0, runner.table.seq))
+        runner.step()
+        self.assertEqual(focused, [])
+
+        dev.incoming.append(toggle_report())
+        runner.step()
+        self.assertEqual(dev.sent[-1][17], 0x03)
+
+    def test_file_switch_persists(self):
+        import tempfile
+        from pathlib import Path
+
+        from herdr_keys.settings import FileSwitch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sub" / "state.json"
+            self.assertTrue(FileSwitch(path).enabled, "default on")
+            FileSwitch(path).toggle()
+            self.assertFalse(FileSwitch(path).enabled)
 
 
 class UnseenTest(unittest.TestCase):
@@ -112,6 +157,23 @@ class UnseenTest(unittest.TestCase):
 
     def test_herdr_done_passes_through(self):
         self.assertEqual(self.run_states([(State.DONE, False)]), [State.DONE])
+
+
+class ActivatorTest(unittest.TestCase):
+    def test_rapid_requests_collapse(self):
+        import time
+        from unittest import mock
+
+        from herdr_keys import window_macos
+
+        calls = []
+        with mock.patch.object(window_macos, "activate_herdr_terminal", lambda: calls.append(1) or "x"):
+            act = window_macos.WindowActivator(lambda m: None, settle_s=0.05)
+            for _ in range(5):
+                act.request()
+                time.sleep(0.01)
+            time.sleep(0.2)
+        self.assertEqual(len(calls), 1)
 
 
 if __name__ == "__main__":

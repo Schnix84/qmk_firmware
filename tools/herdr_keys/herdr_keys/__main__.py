@@ -1,6 +1,7 @@
 """herdr_keys: Herdr agent status on the Keychron Q3 HE number row.
 
     python -m herdr_keys run [--no-window]
+    python -m herdr_keys autostart install|uninstall|status   (macOS LaunchAgent)
     python -m herdr_keys demo static|cycle|shift [--dry-run] [--activate-terminal]
     python -m herdr_keys off
     python -m herdr_keys devices
@@ -48,6 +49,12 @@ def make_demo_focus(activate_terminal: bool):
 
 
 def make_herdr_focus(window: bool):
+    activator = None
+    if window and sys.platform == "darwin":
+        from .window_macos import WindowActivator
+
+        activator = WindowActivator(log)
+
     def focus(agent: Agent) -> None:
         try:
             focus_agent(agent, None)
@@ -55,25 +62,20 @@ def make_herdr_focus(window: bool):
             log(f"  kein Sprung: {exc}")
             return
         log("  Pane in Herdr fokussiert")
-        if not window:
-            return
-        if sys.platform != "darwin":
+        if activator is not None:
+            activator.request()  # background; rapid presses collapse into one
+        elif window:
             log("  Fenster nach vorn holen ist bisher nur für macOS umgesetzt")
-            return
-        from .window_macos import WindowError, activate_herdr_terminal
-
-        try:
-            tty = activate_herdr_terminal()
-            log(f"  Fenster mit Herdr ({tty}) nach vorn geholt")
-        except (WindowError, OSError, subprocess.SubprocessError) as exc:
-            log(f"  Fenster nicht nach vorn geholt: {exc}")
 
     return focus
 
 
 def cmd_run(args) -> int:
-    runner = Runner(HidDevice(), HerdrSource(), make_herdr_focus(not args.no_window), log)
-    log("Herdr-Agentenmodus läuft, beenden mit Ctrl+C")
+    from .settings import FileSwitch
+
+    switch = FileSwitch()
+    runner = Runner(HidDevice(), HerdrSource(), make_herdr_focus(not args.no_window), log, switch=switch)
+    log("Helper läuft, Agentenmodus " + ("an" if switch.enabled else "aus") + " (Fn+^ schaltet um)")
     runner.run()
     return 0
 
@@ -85,6 +87,12 @@ def cmd_demo(args) -> int:
     log(f"Demo '{args.scenario}' läuft, beenden mit Ctrl+C")
     runner.run()
     return 0
+
+
+def cmd_autostart(args) -> int:
+    from . import autostart
+
+    return {"install": autostart.install, "uninstall": autostart.uninstall, "status": autostart.status}[args.action](log)
 
 
 def cmd_off(_args) -> int:
@@ -124,6 +132,10 @@ def main(argv: list[str] | None = None) -> int:
     run = sub.add_parser("run", help="Herdr-Agenten auf der Tastatur anzeigen")
     run.add_argument("--no-window", action="store_true", help="nur die Pane fokussieren, kein Fenster nach vorn holen")
     run.set_defaults(func=cmd_run)
+
+    auto = sub.add_parser("autostart", help="Helper beim Login starten (macOS LaunchAgent)")
+    auto.add_argument("action", choices=["install", "uninstall", "status"])
+    auto.set_defaults(func=cmd_autostart)
 
     demo = sub.add_parser("demo", help="Testdaten statt Herdr anzeigen")
     demo.add_argument("scenario", choices=sorted(SCENARIOS))

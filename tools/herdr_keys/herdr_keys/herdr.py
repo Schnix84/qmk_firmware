@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 from dataclasses import replace
+from pathlib import Path
 
 from .demo import Frame
 from .protocol import State
@@ -19,6 +20,7 @@ _STATES = {
 }
 
 CLI_TIMEOUT_S = 2.0
+SOCKET = Path.home() / ".config" / "herdr" / "herdr.sock"
 
 
 class HerdrError(Exception):
@@ -102,7 +104,7 @@ class UnseenTracker:
 
 class HerdrSource:
     name = "herdr"
-    min_interval = 0.5
+    min_interval = 1.0
 
     def __init__(self) -> None:
         self._last_t = -self.min_interval
@@ -113,6 +115,9 @@ class HerdrSource:
         if t - self._last_t < self.min_interval:
             return self._frame
         self._last_t = t
+        if not SOCKET.exists():  # no server: skip spawning the CLI at all
+            self._frame = Frame(agents=None, note="Herdr-Server läuft nicht, Tastatur im Normalbetrieb")
+            return self._frame
         try:
             agents = self._unseen.apply(parse_entries(run_cli("agent", "list")))
             note = f"Herdr: {len(agents)} Agent(en)" + (", nur die ersten 10 auf der Tastatur" if len(agents) > 10 else "")

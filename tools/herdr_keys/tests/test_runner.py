@@ -43,7 +43,7 @@ def make_runner(source):
     clock = Clock()
     dev = FakeDevice()
     focused, logs = [], []
-    runner = Runner(dev, source, focused.append, logs.append, clock=clock)
+    runner = Runner(dev, source, focused.append, logs.append, clock=clock, sleep=lambda s: None)
     return runner, dev, clock, focused, logs
 
 

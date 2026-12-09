@@ -4,11 +4,23 @@ Herdr agent status on the number row of the Keychron Q3 HE ISO (`keychron/q3_he/
 Keys 1–9, 0 show up to ten [Herdr](https://herdr.dev) agents; Fn+digit jumps to the agent shown on that key,
 also from another app. Digits without Fn keep typing digits.
 
-The mode is on only while this helper runs: it sends a status report every 0.5 s,
-and the firmware falls back to normal behaviour after 3 s without one
-(helper killed, cable pulled, host asleep). Ctrl+C switches back immediately,
-and so does Herdr becoming unreachable. USB cable mode only; in Bluetooth / 2.4 GHz
-mode the firmware rejects the reports and Fn+1–4 keep their host switching.
+The helper runs all the time (LaunchAgent, see below) and costs next to nothing
+while no Herdr server runs. **Fn+^** (key left of 1) is the on/off switch; the helper
+remembers it across Herdr and helper restarts (`~/.config/herdr_keys/state.json`).
+
+| Situation | Keys 1–0 | Fn+1–0 |
+|---|---|---|
+| switched on, Herdr running | agent slots | jump |
+| switched on, no Herdr server | normal lighting | as before |
+| switched off | normal lighting | as before |
+| helper not running / keyboard on Bluetooth or 2.4 GHz | normal lighting | as before |
+
+Fn+^ shows a wave over 1–0: **on** runs 1 → 0 in Telekom magenta, **off** runs 0 → 1 in amber.
+Without a running helper Fn+^ blinks 1–0 three times red instead. In Bluetooth / 2.4 GHz
+mode Fn+^ and Fn+1–4 keep their old function.
+
+The firmware falls back to normal behaviour 3 s after the last status report
+(helper killed, cable pulled, host asleep).
 
 ## Setup (macOS)
 
@@ -25,13 +37,17 @@ python3 -m venv .venv
 ## Usage
 
 ```sh
-herdr                                      # in Ghostty: start or attach the Herdr session
-.venv/bin/python -m herdr_keys run         # in any other terminal window
+.venv/bin/python -m herdr_keys autostart install   # once: start at login, restart on crash
+herdr                                               # in Ghostty: start or attach the Herdr session
 ```
+
+Log: `~/Library/Logs/herdr_keys.log`. For a foreground run (debugging) use
+`autostart uninstall` first, then `.venv/bin/python -m herdr_keys run`.
 
 | Command | Purpose |
 |---|---|
 | `run` | mirror Herdr agents onto the keyboard (`--no-window`: focus the pane only) |
+| `autostart install\|uninstall\|status` | LaunchAgent for `run` (macOS) |
 | `off` | switch the keyboard back to normal right now |
 | `demo static\|cycle\|shift` | test data instead of Herdr (`--dry-run` without keyboard) |
 | `devices` | list Keychron HID interfaces |
@@ -45,7 +61,7 @@ the ones behind it move up. Plain shell panes are not agents and take no slot.
 
 | Colour | Herdr status | Meaning |
 |---|---|---|
-| blue/cyan, slow pulse | `working` | agent is working |
+| Telekom magenta, slow pulse | `working` | agent is working |
 | red, breathing | `blocked` | agent waits for an approval or answer |
 | green, fading to a dim glow | `done` | finished while you were not looking |
 | dim white | `idle` | ready for input, result already seen |
@@ -68,7 +84,8 @@ real setting (after a VIA change this display pauses for 30 s).
    (pane id + agent session); a stale or empty slot does nothing.
 2. `herdr agent focus <pane>` selects the pane (and marks a `done` agent as seen).
 3. The terminal tab running the Herdr client is brought to the front: Ghostty or
-   Terminal.app, found by its tty. macOS asks once for Automation permission.
+   Terminal.app, found by its tty. If no Herdr window is open, a new Ghostty window
+   runs `herdr`. macOS asks once for Automation permission.
 
 No key press, Enter or text ever reaches the agent or the previously active app.
 
@@ -99,12 +116,13 @@ dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D .build/keychron_q3_he_iso_enco
 | `demo static` | 1 working, 2 blocked, 3 done, 4 idle, 5 unknown, 6–0 empty |
 | `demo cycle` | five agents moving through working → blocked → working → done → idle |
 | `demo shift` | agent 3 ends, keyboard keeps the old view for 8 s: Fn+3 must log "veraltet" |
+| `demo working` | all ten slots working (colour check) |
 
 ## Hardware test checklist
 
 1. Without helper: keyboard behaves as before (digits, Fn layer, Fn+1–3 Bluetooth hosts, Caps/Fn indicators, RGB modes).
 2. `demo static`: colours and animations on 1–5, 6–0 unchanged.
-3. `demo cycle`: smooth cross-fades, slow blue pulse, red breathing, green fading to a dim glow.
+3. `demo cycle`: smooth cross-fades, slow Telekom magenta pulse, red breathing, green fading to a dim glow.
 4. In a text field with demo running: 1–0 type normally and without delay.
 5. Fn+1…5: one log line each, nothing typed. Fn+6…0: "Slot frei, ignoriert". Hold Fn: slot colours get brighter.
 6. `demo shift`: Fn+3 in phase B → "veraltet, kein Sprung"; phase C → jump to Demo 4.
@@ -112,7 +130,10 @@ dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D .build/keychron_q3_he_iso_enco
 8. Repeat 2 and 7 in ALL_WHITE and in an animated RGB effect; check Fn and Caps Lock indicators.
 9. RGB off: slots visible, rest dark; RGB_TOG turns RGB on normally; after Ctrl+C RGB is off again
    and stays off after replugging.
-10. `run` with Herdr: Fn+digit from another app selects the right pane and brings the window to the front.
+10. `run` with Herdr: Fn+digit from another app selects the right pane and brings the window to the front;
+    with the Herdr window closed it opens a new Ghostty window.
+11. Fn+^: Telekom magenta wave + slots / amber wave + normal keys; state survives a helper restart.
+    Helper stopped: Fn+^ blinks 1–0 three times red, nothing is typed.
 
 ## Protocol
 

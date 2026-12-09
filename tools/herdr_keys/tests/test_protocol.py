@@ -11,6 +11,7 @@ from herdr_keys.protocol import (
     Reject,
     Reply,
     State,
+    ToggleEvent,
     encode_off,
     encode_status,
     parse_report,
@@ -33,11 +34,17 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(len(r), REPORT_SIZE)
         self.assertEqual(r[:5], bytes([0x07, CHANNEL, CMD_STATUS, PROTOCOL_VERSION, 0xFF]))
         self.assertEqual(list(r[5:15]), [2, 3, 0, 0, 0, 0, 0, 0, 0, 4])
-        self.assertEqual(r[15:], bytes(REPORT_SIZE - 15))
+        self.assertEqual(r[17], 0x03, "enabled + source")
+        self.assertEqual(r[15:17] + r[18:], bytes(REPORT_SIZE - 16))
 
     def test_status_needs_ten_slots(self):
         with self.assertRaises(ValueError):
             encode_status(1, [State.IDLE] * 9)
+
+    def test_toggle_event(self):
+        r = bytearray(REPORT_SIZE)
+        r[:5] = EVENT_MAGIC + bytes([PROTOCOL_VERSION, 0x02])
+        self.assertEqual(parse_report(bytes(r)), ToggleEvent())
 
     def test_off(self):
         r = encode_off()

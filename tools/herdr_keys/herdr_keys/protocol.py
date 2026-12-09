@@ -17,7 +17,7 @@ PRODUCT_ID = 0x0B31
 RAW_USAGE_PAGE = 0xFF60
 RAW_USAGE = 0x61
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 VIA_CUSTOM_SET_VALUE = 0x07
 CHANNEL = 0x48  # 'H'
 CMD_STATUS = 0x01
@@ -25,6 +25,10 @@ CMD_OFF = 0x02
 
 EVENT_MAGIC = bytes([0xE8, ord("H"), ord("K")])
 EVENT_JUMP = 0x01
+EVENT_TOGGLE = 0x02
+
+FLAG_ENABLED = 0x01  # on/off switch (Fn+^)
+FLAG_SOURCE = 0x02  # Herdr reachable, slot states are valid
 
 SLOTS = 10
 
@@ -50,7 +54,7 @@ def slot_key(slot: int) -> str:
     return str((slot + 1) % 10)
 
 
-def encode_status(seq: int, states: Sequence[State]) -> bytes:
+def encode_status(seq: int, states: Sequence[State], flags: int = FLAG_ENABLED | FLAG_SOURCE) -> bytes:
     if len(states) != SLOTS:
         raise ValueError(f"need {SLOTS} slot states, got {len(states)}")
     report = bytearray(REPORT_SIZE)
@@ -61,6 +65,7 @@ def encode_status(seq: int, states: Sequence[State]) -> bytes:
     report[4] = seq & 0xFF
     for i, state in enumerate(states):
         report[5 + i] = int(state)
+    report[17] = flags & 0xFF
     return bytes(report)
 
 
@@ -85,14 +90,23 @@ class JumpEvent:
     seq: int
 
 
-def parse_report(data: bytes) -> Reply | JumpEvent | None:
+@dataclass(frozen=True)
+class ToggleEvent:
+    pass
+
+
+def parse_report(data: bytes) -> Reply | JumpEvent | ToggleEvent | None:
     """Classify an incoming report; anything that is not ours returns None."""
     if len(data) < 17:
         return None
     if data[:3] == EVENT_MAGIC:
-        if data[3] != PROTOCOL_VERSION or data[4] != EVENT_JUMP or data[5] >= SLOTS:
+        if data[3] != PROTOCOL_VERSION:
             return None
-        return JumpEvent(slot=data[5], seq=data[6])
+        if data[4] == EVENT_TOGGLE:
+            return ToggleEvent()
+        if data[4] == EVENT_JUMP and data[5] < SLOTS:
+            return JumpEvent(slot=data[5], seq=data[6])
+        return None
     if data[0] == VIA_CUSTOM_SET_VALUE and data[1] == CHANNEL:
         try:
             reason = Reject(data[16])
