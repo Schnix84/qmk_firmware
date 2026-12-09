@@ -182,7 +182,7 @@ class FakeWinapi:
         return EXE if pid == 548 else "x"
 
     def top_windows(self):
-        return [WT]
+        return []  # only the patched console lookup can find the window, never the process-tree fallback
 
     def window_info(self, hwnd):
         return WT
