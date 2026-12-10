@@ -19,6 +19,7 @@ class Agent:
     id: str  # stable identity used for focusing (pane id later)
     label: str
     state: State
+    wsl_distro: str | None = None
 
 
 @dataclass(frozen=True)
@@ -33,15 +34,15 @@ class SlotTable:
         self.slots: list[Agent | None] = [None] * SLOTS
 
     @staticmethod
-    def _fit(agents: Sequence[Agent]) -> list[Agent | None]:
+    def _fit(agents: Sequence[Agent | None]) -> list[Agent | None]:
         slots: list[Agent | None] = list(agents[:SLOTS])
         return slots + [None] * (SLOTS - len(slots))
 
-    def update(self, agents: Sequence[Agent]) -> bool:
+    def update(self, agents: Sequence[Agent | None]) -> bool:
         """Apply a new agent list. Returns True if the mapping changed."""
         new = self._fit(agents)
-        old_ids = [a.id if a else None for a in self.slots]
-        new_ids = [a.id if a else None for a in new]
+        old_ids = [(a.wsl_distro, a.id) if a else None for a in self.slots]
+        new_ids = [(a.wsl_distro, a.id) if a else None for a in new]
         self.slots = new
         if old_ids != new_ids:
             self.seq = (self.seq + 1) & 0xFF

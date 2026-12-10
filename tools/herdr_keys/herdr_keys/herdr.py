@@ -108,9 +108,13 @@ def _json(text: str | None) -> dict | None:
 
 
 def run_cli(*args: str) -> dict:
+    return run_command([herdr_command(), *args], " ".join(("herdr", *args)))
+
+
+def run_command(command: list[str], description: str = "WSL-Herdr") -> dict:
     try:
         proc = subprocess.run(
-            [herdr_command(), *args],
+            command,
             capture_output=True,
             encoding="utf-8",  # Herdr writes UTF-8; Windows would decode with the ANSI code page
             errors="replace",
@@ -119,9 +123,10 @@ def run_cli(*args: str) -> dict:
             **spawn_kwargs(),
         )
     except FileNotFoundError as exc:
-        raise HerdrError("herdr ist nicht installiert oder nicht im PATH") from exc
+        name = "herdr" if ntpath.basename(command[0]).lower() == "herdr.exe" else command[0]
+        raise HerdrError(f"{name} ist nicht installiert oder nicht im PATH") from exc
     except subprocess.TimeoutExpired as exc:
-        raise HerdrError(f"herdr {' '.join(args)} antwortet nicht") from exc
+        raise HerdrError(f"{description} antwortet nicht") from exc
     data = _json(proc.stdout) or _json(proc.stderr)  # errors arrive on stderr
     if data is None:
         raise HerdrError((proc.stderr or proc.stdout).strip() or "keine JSON-Antwort")
@@ -212,13 +217,14 @@ class HerdrSource:
         return self._frame
 
 
-def focus_agent(agent: Agent, activate_window) -> None:
+def focus_agent(agent: Agent, activate_window, cli=None) -> None:
     """Focus the pane only if it still hosts exactly the agent that was on display."""
+    cli = cli or run_cli
     pane_id = agent.id.split("#", 1)[0]
-    current = run_cli("agent", "get", pane_id).get("agent")
+    current = cli("agent", "get", pane_id).get("agent")
     if not current or agent_identity(current) != agent.id:
         raise HerdrError(f"in {pane_id} läuft nicht mehr derselbe Agent, kein Sprung")
-    run_cli("agent", "focus", pane_id)
+    cli("agent", "focus", pane_id)
     if activate_window is not None:
         activate_window()
 

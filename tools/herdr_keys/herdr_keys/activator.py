@@ -15,17 +15,19 @@ class BackgroundActivator:
     what came to the front; any exception is logged, never raised.
     """
 
-    def __init__(self, log: Callable[[str], None], activate: Callable[[], str], settle_s: float = 0.12) -> None:
+    def __init__(self, log: Callable[[str], None], activate: Callable[..., str | None], settle_s: float = 0.12) -> None:
         self._log = log
         self._activate = activate
         self._settle = settle_s
         self._cond = threading.Condition()
         self._pending_at: float | None = None
+        self._args: tuple = ()
         threading.Thread(target=self._run, name="window-activator", daemon=True).start()
 
-    def request(self) -> None:
+    def request(self, *args) -> None:
         with self._cond:
             self._pending_at = time.monotonic()
+            self._args = args
             self._cond.notify()
 
     def _run(self) -> None:
@@ -35,8 +37,10 @@ class BackgroundActivator:
                     self._cond.wait()
                 while (remaining := self._pending_at + self._settle - time.monotonic()) > 0:
                     self._cond.wait(remaining)
+                args = self._args
                 self._pending_at = None
             try:
-                self._log(f"  nach vorn geholt: {self._activate()}")
+                if desc := self._activate(*args):
+                    self._log(f"  nach vorn geholt: {desc}")
             except Exception as exc:  # keep the thread alive whatever the platform code raises
                 self._log(f"  Fenster nicht nach vorn geholt: {exc}")

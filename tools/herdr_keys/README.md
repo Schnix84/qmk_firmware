@@ -178,6 +178,31 @@ opens with `herdr` in PowerShell (`pwsh` if installed); detaching (Ctrl+B q) lea
 Limit: the whole window comes to the front. If Herdr runs in a background tab of Windows Terminal,
 that tab is not selected: give Herdr its own window.
 
+### WSL (optional)
+
+Install [Herdr TUI](https://herdr.dev/tui/docs/install/) in your existing default WSL
+distribution and start its default session with `herdr`. Keep the keyboard and helper
+on Windows; no USB forwarding or firmware change is needed.
+
+```powershell
+# From tools\herdr_keys, stop the existing task before a foreground test:
+.\.venv\Scripts\python -m herdr_keys autostart uninstall
+.\.venv\Scripts\python -m herdr_keys run --wsl
+# After Ctrl+C, enable the same mode at login:
+.\.venv\Scripts\python -m herdr_keys autostart install --wsl
+```
+
+In WSL mode, native agents fill the keys from **1 towards 0**, WSL agents from
+**0 towards 1**. When the total exceeds ten, each side gets up to five slots and
+the other can take any unused slots. Fn+digit focuses the agent on that key.
+For WSL it opens or reuses a dedicated Windows Terminal window titled `Herdr WSL (<distro>)`;
+it does not search for Herdr started manually in arbitrary WSL tabs. `--no-window`
+only focuses the pane. Fn+^ controls both sources together.
+
+Polling does not start a stopped distribution. If the distribution is already running but Herdr
+was unreachable, rediscovery can take about a minute. To return to native-only mode,
+install the autostart task again without `--wsl`.
+
 ### Terminal
 
 Windows Terminal (preinstalled on Windows 11). Home/End, Ctrl+←/→ and Ctrl+Backspace edit the

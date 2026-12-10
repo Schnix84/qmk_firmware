@@ -296,10 +296,11 @@ class AutostartTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(aw, "_run", run), mock.patch.object(
             aw, "LOG", Path(tmp) / "logs" / "herdr_keys.log"
         ):
-            self.assertEqual(aw.install(lambda m: None), 0)
+            self.assertEqual(aw.install(lambda m: None, wsl=True), 0)
             self.assertTrue((Path(tmp) / "logs").is_dir())
         self.assertEqual([c[0] for c in calls], ["/Query", "/Create", "/Run"])
         self.assertTrue(xml_files[0].startswith(b"\xff\xfe"), "UTF-16 with BOM")
+        self.assertIn('--wsl</Arguments>', xml_files[0].decode("utf-16"))
 
     def test_helper_pids(self):
         from herdr_keys import autostart_windows as aw

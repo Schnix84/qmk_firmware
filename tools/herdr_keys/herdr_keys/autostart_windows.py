@@ -37,8 +37,10 @@ def current_user(environ=os.environ) -> str:
     return f"{domain}\\{user}" if domain else user
 
 
-def task_xml(user: str, python: str, root: Path, log: Path) -> str:
+def task_xml(user: str, python: str, root: Path, log: Path, *, wsl: bool = False) -> str:
     args = f'-u -m herdr_keys run --log "{log}"'
+    if wsl:
+        args += " --wsl"
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
@@ -108,11 +110,11 @@ def installed() -> bool:
     return _schtasks("/Query", "/TN", TASK).returncode == 0
 
 
-def install(log) -> int:
+def install(log, *, wsl: bool = False) -> int:
     if installed():
         _schtasks("/End", "/TN", TASK)
     LOG.parent.mkdir(parents=True, exist_ok=True)
-    xml = task_xml(current_user(), pythonw(), ROOT, LOG)
+    xml = task_xml(current_user(), pythonw(), ROOT, LOG, wsl=wsl)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "task.xml"
         path.write_text(xml, encoding="utf-16")  # schtasks /XML expects UTF-16

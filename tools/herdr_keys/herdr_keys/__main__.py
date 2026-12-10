@@ -1,7 +1,7 @@
 """herdr_keys: Herdr agent status on the Keychron Q3 HE number row.
 
-    python -m herdr_keys run [--no-window] [--log FILE]
-    python -m herdr_keys autostart install|uninstall|status   (macOS LaunchAgent, Windows Aufgabenplanung)
+    python -m herdr_keys run [--wsl] [--no-window] [--log FILE]
+    python -m herdr_keys autostart install|uninstall|status   (Windows: install [--wsl])
     python -m herdr_keys demo static|cycle|shift [--dry-run] [--activate-terminal]
     python -m herdr_keys off
     python -m herdr_keys devices
@@ -106,7 +106,14 @@ def cmd_run(args) -> int:
         sys.stdout = sys.stderr = open_log(Path(args.log))
 
     switch = FileSwitch()
-    runner = Runner(HidDevice(), HerdrSource(), make_herdr_focus(not args.no_window), log, switch=switch)
+    if args.wsl:
+        from .window_windows import make_mixed_focus
+        from .wsl import MixedSource
+
+        source, focus = MixedSource(), make_mixed_focus(log, not args.no_window)
+    else:
+        source, focus = HerdrSource(), make_herdr_focus(not args.no_window)
+    runner = Runner(HidDevice(), source, focus, log, switch=switch)
     log("Helper läuft, Agentenmodus " + ("an" if switch.enabled else "aus") + " (Fn+^ schaltet um)")
     runner.run()
     return 0
@@ -124,6 +131,9 @@ def cmd_demo(args) -> int:
 def cmd_autostart(args) -> int:
     if sys.platform == "win32":
         from . import autostart_windows as autostart
+
+        if args.action == "install":
+            return autostart.install(log, wsl=args.wsl)
     else:
         from . import autostart
 
@@ -165,12 +175,14 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     run = sub.add_parser("run", help="Herdr-Agenten auf der Tastatur anzeigen")
+    run.add_argument("--wsl", action="store_true", help="unter Windows auch die WSL-Standarddistribution abfragen")
     run.add_argument("--no-window", action="store_true", help="nur die Pane fokussieren, kein Fenster nach vorn holen")
     run.add_argument("--log", metavar="FILE", help="Ausgabe an FILE anhängen (rotiert ab 1 MB)")
     run.set_defaults(func=cmd_run)
 
     auto = sub.add_parser("autostart", help="Helper beim Login starten (macOS LaunchAgent, Windows Aufgabenplanung)")
     auto.add_argument("action", choices=["install", "uninstall", "status"])
+    auto.add_argument("--wsl", action="store_true", help="unter Windows den Autostart mit WSL-Modus einrichten")
     auto.set_defaults(func=cmd_autostart)
 
     demo = sub.add_parser("demo", help="Testdaten statt Herdr anzeigen")
@@ -186,6 +198,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("selftest", help="Protokoll- und Logiktests").set_defaults(func=cmd_selftest)
 
     args = parser.parse_args(argv)
+    if getattr(args, "wsl", False):
+        if sys.platform != "win32":
+            parser.error("--wsl gibt es nur unter Windows")
+        if args.command == "autostart" and args.action != "install":
+            parser.error("--wsl ist beim Autostart nur mit install möglich")
     if sys.stdout is not None and hasattr(sys.stdout, "reconfigure"):
         # A redirected Windows console uses the ANSI code page; never crash on a label.
         sys.stdout.reconfigure(errors="replace")

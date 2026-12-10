@@ -182,6 +182,68 @@ def activate_any_terminal() -> str:
     raise WindowError("kein Terminalfenster offen")
 
 
+def activate_wsl_terminal(distro: str) -> str:
+    from .wsl import CLIENT_MARKER, command, running_distros
+
+    title = f"Herdr WSL ({distro})"
+
+    def find():
+        windows = {w.hwnd for w in winapi.top_windows() if w.visible and w.cls == TERMINAL_CLASSES[0] and w.title == title}
+        if not windows:
+            return None
+        procs = winapi.processes()
+        for pid, (_, exe) in procs.items():
+            if exe.lower() != "wsl.exe":
+                continue
+            cmd = (winapi.command_line(pid) or "").rstrip()
+            if not cmd.endswith((f" {CLIENT_MARKER}", f' "{CLIENT_MARKER}"')):
+                continue
+            if (hwnd := console_root_window(pid)) in windows:
+                return hwnd, procs
+        return None
+
+    if match := find():
+        return _activate(*match)
+    if not (wt := shutil.which("wt")):
+        raise WindowError("Windows Terminal (wt.exe) nicht gefunden")
+    if distro not in running_distros():
+        raise WindowError(f"WSL ({distro}) läuft nicht mehr")
+    winapi.unlock_foreground()
+    winapi.allow_foreground_any()
+    subprocess.Popen(
+        [wt, "-w", "new", "new-tab", "--title", title, "--suppressApplicationTitle", *command(distro)],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    deadline = time.monotonic() + 8.0
+    while time.monotonic() < deadline:
+        if match := find():
+            return _activate(*match)
+        time.sleep(0.25)
+    raise WindowError(f"kein laufender Herdr-Client im Windows-Terminalfenster „{title}“ gefunden")
+
+
+def make_mixed_focus(log, window: bool):
+    from .herdr import HerdrError, focus_agent
+    from .wsl import focus_wsl
+
+    def jump(agent):
+        distro = agent.wsl_distro
+        try:
+            if distro:
+                focus_wsl(agent, distro)
+            else:
+                focus_agent(agent, None)
+        except HerdrError as exc:
+            log(f"  kein Sprung: {exc}")
+            return None
+        log("  Pane in Herdr fokussiert")
+        if window:
+            return activate_wsl_terminal(distro) if distro else activate_herdr_terminal()
+        return None
+
+    return BackgroundActivator(log, jump).request
+
+
 class WindowActivator(BackgroundActivator):
     """Brings the Herdr window to the front in a background thread."""
 
